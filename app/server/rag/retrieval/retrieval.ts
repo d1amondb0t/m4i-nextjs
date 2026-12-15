@@ -18,9 +18,11 @@ import {
   ollamaRerankerScores,
   rerankingComparison,
   sortByRerankerScore,
+  zerankScoreHead,
 } from "./reranker-helper";
 
 export class Retriever {
+  private scoreHead: number[] | null | undefined;
   private chunks: DocumentChunk[] | null = null;
   private crossEncoder: Promise<CrossEncoder> | null = null;
 
@@ -88,11 +90,18 @@ export class Retriever {
       );
     }
 
+    if (!results.length) return results;
+    if (this.scoreHead === undefined)
+      this.scoreHead = await zerankScoreHead(
+        this.ollama,
+        this.rerankingConfig.model,
+      );
     const scores = await this.scorePassages(
       this.ollama,
       this.rerankingConfig.model,
       question,
       results.map((result) => result.chunk.text),
+      this.scoreHead,
     );
 
     return sortByRerankerScore(results, scores);

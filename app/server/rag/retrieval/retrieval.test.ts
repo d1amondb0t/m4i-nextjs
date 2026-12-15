@@ -177,7 +177,7 @@ describe("Retriever", () => {
           model: "zerank-2",
           candidates: 10,
         },
-        { generate } as unknown as Ollama,
+        { generate, show: async () => ({}) } as unknown as Ollama,
       );
     }
 
@@ -322,6 +322,57 @@ describe("Retriever", () => {
       expect(actual.map(({ chunk }) => chunk.chunkId)).toEqual(
         results.map(({ chunk }) => chunk.chunkId).reverse(),
       );
+    });
+
+    it("scores one batch of embeddings when the model carries a score head", async () => {
+      const embed = vi.fn(async () => ({
+        embeddings: [
+          [0.6, 0.8],
+          [1, 0],
+        ],
+      }));
+      const show = vi.fn(async () => ({
+        model_info: { "zerank.score_head": [5, -10] },
+      }));
+      const batched = new Retriever(
+        store as unknown as QdrantStore,
+        embedder as unknown as OllamaEmbedder,
+        DEFAULT_RETRIEVAL_CONFIGURATION,
+        {
+          enabled: true,
+          strategy: "cross_encoder",
+          runtime: "ollama",
+          model: "zerank-2-embed",
+          candidates: 10,
+        },
+        { embed, show } as unknown as Ollama,
+      );
+      const second = { ...searchResults()[0], chunk: chunk() };
+      second.chunk.chunkId = "chunk-2";
+
+      const actual = await batched.ollamaRerank("question", [
+        searchResults()[0],
+        second,
+      ]);
+      await batched.ollamaRerank("question", [second, second]);
+
+      expect(show).toHaveBeenCalledOnce();
+      expect(embed).toHaveBeenCalledTimes(2);
+      expect(embed).toHaveBeenCalledWith(
+        expect.objectContaining({
+          input: [
+            expect.stringContaining("<|im_start|>system\nquestion<|im_end|>"),
+            expect.any(String),
+          ],
+          truncate: false,
+        }),
+      );
+      expect(actual.map(({ chunk: { chunkId } }) => chunkId)).toEqual([
+        "chunk-2",
+        searchResults()[0].chunk.chunkId,
+      ]);
+      expect(actual[0].score).toBeCloseTo(1 / (1 + Math.exp(-1)));
+      expect(actual[1].score).toBeCloseTo(1 / (1 + Math.exp(1)));
     });
 
     it("requires an Ollama client", async () => {
@@ -547,7 +598,7 @@ describe("Retriever", () => {
           model: "zerank-2",
           candidates: 10,
         },
-        { generate } as unknown as Ollama,
+        { generate, show: async () => ({}) } as unknown as Ollama,
       ).retrieveWithComparison("question");
 
       const ranks = (results: typeof comparison.reranked) =>

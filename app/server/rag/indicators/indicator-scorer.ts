@@ -23,7 +23,7 @@ export async function indicatorScorer(
     (m) => m.name === tag || m.name === tag + ":latest",
   )?.digest;
   if (!digest) return ollamaRerankerScores;
-  return async (ollama, model, question, passages) => {
+  return async (ollama, model, question, passages, head) => {
     const key = createHash("sha256")
       .update(
         JSON.stringify([
@@ -43,6 +43,7 @@ export async function indicatorScorer(
       model,
       question,
       passages,
+      head,
     );
     if (scores.size >= MAX_ENTRIES) scores.delete(scores.keys().next().value!);
     scores.set(key, result.slice());

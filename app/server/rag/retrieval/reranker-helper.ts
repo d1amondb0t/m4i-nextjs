@@ -13,6 +13,7 @@ import type { SearchResult } from "../storage/storage-types";
 const ZERANK_TRUE_TOKEN = "Yes";
 const ZERANK_FALSE_TOKEN = "No";
 const ZERANK_SCORE_SCALE = 5;
+const ZERANK_SCORE_HEAD_KEY = "zerank.score_head";
 // A 200-word chunk with its question measured at most about 1,270 tokens, and
 // calibration chunks are capped at MAX_CHUNK_WORDS. Ollama's default context is
 // far larger and pushes part of the model off the GPU, slowing reranking.
@@ -128,7 +129,7 @@ async function ollamaRerankerScore(
     throw new Error(`${model} returned no token log-probabilities.`);
   }
 
-  return 1 / (1 + Math.exp(-zerankLogit(topLogprobs) / ZERANK_SCORE_SCALE));
+  return zerankProbability(zerankLogit(topLogprobs));
 }
 
 export async function ollamaRerankerScores(
@@ -136,7 +137,10 @@ export async function ollamaRerankerScores(
   model: string,
   question: string,
   passages: readonly string[],
+  head?: readonly number[] | null,
 ): Promise<number[]> {
+  if (head)
+    return embeddedRerankerScores(client, model, head, question, passages);
   const scores: number[] = [];
 
   for (
@@ -155,6 +159,44 @@ export async function ollamaRerankerScores(
   }
 
   return scores;
+}
+
+function zerankProbability(logit: number): number {
+  return 1 / (1 + Math.exp(-logit / ZERANK_SCORE_SCALE));
+}
+
+// An embedding build of zerank-2 carries its "Yes" output row in its metadata;
+// see scripts/build_zerank_ollama.py.
+export async function zerankScoreHead(
+  client: Ollama,
+  model: string,
+): Promise<number[] | null> {
+  const request = { model, verbose: true };
+  const { model_info: info } = await client.show(request);
+  const metadata = info as unknown as Record<string, unknown> | undefined;
+  return (metadata?.[ZERANK_SCORE_HEAD_KEY] as number[] | undefined) ?? null;
+}
+
+function dotProduct(left: readonly number[], right: readonly number[]): number {
+  return left.reduce((sum, value, index) => sum + value * right[index], 0);
+}
+
+export async function embeddedRerankerScores(
+  client: Ollama,
+  model: string,
+  scoreHead: readonly number[],
+  question: string,
+  passages: readonly string[],
+): Promise<number[]> {
+  const { embeddings } = await client.embed({
+    model,
+    input: passages.map((passage) => zerankPrompt(question, passage)),
+    truncate: false,
+    options: { num_ctx: ZERANK_CONTEXT_TOKENS },
+  });
+  return embeddings.map((embedding) =>
+    zerankProbability(dotProduct(embedding, scoreHead)),
+  );
 }
 
 export function sortByRerankerScore(
