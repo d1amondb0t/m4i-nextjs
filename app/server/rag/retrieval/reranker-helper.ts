@@ -174,7 +174,11 @@ export async function zerankScoreHead(
   const request = { model, verbose: true };
   const { model_info: info } = await client.show(request);
   const metadata = info as unknown as Record<string, unknown> | undefined;
-  return (metadata?.[ZERANK_SCORE_HEAD_KEY] as number[] | undefined) ?? null;
+  const head = metadata?.[ZERANK_SCORE_HEAD_KEY];
+  if (head == null) return null;
+  if (!Array.isArray(head) || !head.length || !head.every(Number.isFinite))
+    throw new Error(`${model} returned an invalid ZeRank score head.`);
+  return head;
 }
 
 function dotProduct(left: readonly number[], right: readonly number[]): number {
@@ -194,6 +198,14 @@ export async function embeddedRerankerScores(
     truncate: false,
     options: { num_ctx: ZERANK_CONTEXT_TOKENS },
   });
+  if (
+    embeddings.length !== passages.length ||
+    embeddings.some(
+      (vector) =>
+        vector.length !== scoreHead.length || !vector.every(Number.isFinite),
+    )
+  )
+    throw new Error(`${model} returned an invalid ZeRank embedding batch.`);
   return embeddings.map((embedding) =>
     zerankProbability(dotProduct(embedding, scoreHead)),
   );

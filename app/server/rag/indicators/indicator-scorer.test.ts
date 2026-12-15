@@ -70,3 +70,29 @@ it("reuses completed scores only for matching inputs, collection and model diges
   await invoke();
   expect(generate).toHaveBeenCalledTimes(10);
 });
+
+it("only caches valid embedding batches and reuses them across jobs", async () => {
+  vi.stubEnv("INDICATOR_RERANK_CACHE", "true");
+  const embed = vi
+    .fn()
+    .mockResolvedValueOnce({ embeddings: [] })
+    .mockResolvedValueOnce({ embeddings: [[1]] })
+    .mockResolvedValueOnce({ embeddings: [[1, NaN]] })
+    .mockResolvedValue({ embeddings: [[1, 0]] });
+  const client = {
+    embed,
+    list: async () => ({
+      models: [{ name: "score", digest: "embedding-build" }],
+    }),
+  } as unknown as Ollama;
+  async function invoke() {
+    const scorer = await indicatorScorer(client, config);
+    return scorer(client, "score", "question", ["a"], [5, -10]);
+  }
+  for (let i = 0; i < 3; i++)
+    await expect(invoke()).rejects.toThrow("invalid ZeRank embedding batch");
+  const scores = await invoke();
+  expect(scores[0]).toBeCloseTo(0.731059);
+  expect(await invoke()).toEqual(scores);
+  expect(embed).toHaveBeenCalledTimes(4);
+});
