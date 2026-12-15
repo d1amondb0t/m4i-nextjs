@@ -42,6 +42,7 @@ import {
   retrievalScopeFor,
   searchResultsByChunkId,
 } from "./indicator-helper";
+import { indicatorScorer } from "./indicator-scorer";
 import {
   type IndicatorAnalyzer,
   OllamaIndicatorAnalyzer,
@@ -58,7 +59,9 @@ const NO_PROGRESS: PipelineProgress = () => {};
 
 export class IndicatorPipeline {
   constructor(
-    private readonly retriever: RankingRetriever,
+    private readonly retriever:
+      | RankingRetriever
+      | ((questions: readonly string[]) => Promise<RankingRetriever>),
     private readonly analyzer: IndicatorAnalyzer,
     private readonly configuration: IndicatorConfiguration,
     private readonly cutoff: HierarchyConfiguration,
@@ -75,9 +78,14 @@ export class IndicatorPipeline {
     );
 
     onProgress("indicator_retrieval", 0, indicators.length);
+    if (!indicators.length) return retrievals;
+    const retriever =
+      typeof this.retriever === "function"
+        ? await this.retriever(indicators.map(({ question }) => question))
+        : this.retriever;
     for (const indicator of indicators) {
       const { results } = splitRankedCandidates(
-        await this.retriever.rankCandidates(indicator.question, scope),
+        await retriever.rankCandidates(indicator.question, scope),
         { ...this.cutoff, topKPerQuery: this.configuration.chunksPerIndicator },
       );
       retrievals.set(indicator.id, results);
@@ -236,18 +244,28 @@ export function createIndicatorPipeline(
     ragConfiguration.reranking,
   );
   const client = createOllamaClient(ragConfiguration.ollamaHost);
-  const retriever = new Retriever(
-    new QdrantStore(ragConfiguration.storage, ragConfiguration.collection),
-    new OllamaEmbedder(
-      ragConfiguration.embeddingModel,
-      ragConfiguration.embeddingBatchSize,
-      ragConfiguration.queryPrefix,
-      client,
-    ),
-    { ...ragConfiguration.retrieval, topK: configuration.chunksPerIndicator },
-    { ...ragConfiguration.reranking, enabled: true },
+  const store = new QdrantStore(
+    ragConfiguration.storage,
+    ragConfiguration.collection,
+  );
+  const embedder = new OllamaEmbedder(
+    ragConfiguration.embeddingModel,
+    ragConfiguration.embeddingBatchSize,
+    ragConfiguration.queryPrefix,
     client,
   );
+  // Finish query embedding before ZeRank starts to avoid alternating GPU models.
+  const retriever = async (questions: readonly string[]) =>
+    new Retriever(
+      store,
+      ragConfiguration.retrieval.strategy === "sparse"
+        ? embedder
+        : await embedder.prepareQueries(questions),
+      { ...ragConfiguration.retrieval, topK: configuration.chunksPerIndicator },
+      { ...ragConfiguration.reranking, enabled: true },
+      client,
+      await indicatorScorer(client, ragConfiguration),
+    );
   const analyzer = new OllamaIndicatorAnalyzer(
     ragConfiguration.generation.model,
     {

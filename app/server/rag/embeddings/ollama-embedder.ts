@@ -28,10 +28,36 @@ export class OllamaEmbedder {
         input: batch,
       });
 
+      if (response.embeddings.length !== batch.length) {
+        throw new Error(
+          `${this.model} returned ${response.embeddings.length} embeddings for ${batch.length} texts`,
+        );
+      }
       vectors.push(...response.embeddings.map((vector) => [...vector]));
     }
 
     return vectors;
+  }
+
+  // Keep the vectors local to one retrieval pass, including its model and prefix.
+  async prepareQueries(
+    questions: readonly string[],
+  ): Promise<Pick<OllamaEmbedder, "embedQuery">> {
+    const texts = [...new Set(questions)];
+    const vectors = await this.embed(
+      texts.map((text) => this.queryPrefix + text),
+    );
+    const byQuestion = new Map(
+      texts.map((text, index) => [text, vectors[index]]),
+    );
+    return {
+      async embedQuery(text) {
+        const vector = byQuestion.get(text);
+        if (!vector)
+          throw new Error("Question was not prepared for retrieval.");
+        return vector;
+      },
+    };
   }
 
   async embedQuery(text: string): Promise<number[]> {

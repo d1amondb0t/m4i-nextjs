@@ -121,6 +121,30 @@ function analyzer(): IndicatorAnalyzer {
 }
 
 describe("IndicatorPipeline", () => {
+  it("prepares only gated questions and preserves retrieval order and scope", async () => {
+    const rankCandidates = vi.fn(async () => [searchResult]);
+    const prepare = vi.fn(async () => ({ rankCandidates }));
+    const pipeline = new IndicatorPipeline(
+      prepare,
+      analyzer(),
+      DEFAULT_INDICATOR_CONFIGURATION,
+      DEFAULT_HIERARCHY_CONFIGURATION,
+    );
+    await pipeline.retrieveIndicators([], {});
+    expect(prepare).not.toHaveBeenCalled();
+    await pipeline.run(ontology, hierarchy());
+    const questions = ontology.dimensions[0].categories[0].outcomes.flatMap(
+      (o) => o.indicators.map((i) => i.question),
+    );
+    expect(prepare).toHaveBeenCalledExactlyOnceWith(questions);
+    expect(rankCandidates.mock.calls).toEqual(
+      questions.map((q) => [
+        q,
+        { documentIds: ["document-1"], indexFingerprints: ["fp"] },
+      ]),
+    );
+  });
+
   it("answers predefined indicators only for horizons the document does not cover", async () => {
     const rankCandidates = vi.fn(async () => [searchResult]);
     const fake = analyzer();

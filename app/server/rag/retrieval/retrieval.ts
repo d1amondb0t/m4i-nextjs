@@ -26,10 +26,11 @@ export class Retriever {
 
   constructor(
     private readonly store: QdrantStore,
-    private readonly embedder: OllamaEmbedder,
+    private readonly embedder: Pick<OllamaEmbedder, "embedQuery">,
     private readonly retrievalConfig: RetrievalConfiguration,
     private readonly rerankingConfig: RerankingConfiguration = DEFAULT_RERANKING_CONFIGURATION,
     private readonly ollama?: Ollama,
+    private readonly scorePassages = ollamaRerankerScores,
   ) {}
 
   private async getCrossEncoder(): Promise<CrossEncoder> {
@@ -87,7 +88,7 @@ export class Retriever {
       );
     }
 
-    const scores = await ollamaRerankerScores(
+    const scores = await this.scorePassages(
       this.ollama,
       this.rerankingConfig.model,
       question,
