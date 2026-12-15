@@ -216,7 +216,7 @@ it.runIf(process.env.COMPARE_INPUT)(
         ...cfg.reranking,
         enabled: true,
         runtime: "ollama" as const,
-        model: "zerank-2-score",
+        model: process.env.COMPARE_MODEL ?? "zerank-2-score",
         candidates: 50,
       },
     };
