@@ -28,7 +28,7 @@ export class Retriever {
 
   constructor(
     private readonly store: QdrantStore,
-    private readonly embedder: Pick<OllamaEmbedder, "embedQuery">,
+    private readonly embedder: OllamaEmbedder,
     private readonly retrievalConfig: RetrievalConfiguration,
     private readonly rerankingConfig: RerankingConfiguration = DEFAULT_RERANKING_CONFIGURATION,
     private readonly ollama?: Ollama,

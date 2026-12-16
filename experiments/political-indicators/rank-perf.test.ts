@@ -47,10 +47,10 @@ it.runIf(process.env.FULL_EMBED)(
     for (const q of questions) base.push(await embedder.embedQuery(q));
     console.log("single", questions.length, Math.round(performance.now() - t));
     t = performance.now();
-    const prepared = await embedder.prepareQueries(questions);
+    await embedder.prepareQueries(questions);
     let same = 0;
     for (const [i, q] of questions.entries()) {
-      const v = await prepared.embedQuery(q);
+      const v = await embedder.embedQuery(q);
       if (v.length === base[i].length && v.every((x, j) => x === base[i][j]))
         same++;
     }

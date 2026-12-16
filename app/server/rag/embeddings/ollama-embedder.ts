@@ -4,6 +4,7 @@ import { createOllamaClient } from "../ollama/ollama-client-helper";
 
 export class OllamaEmbedder {
   private readonly client: Ollama;
+  private readonly preparedQueries = new Map<string, number[]>();
 
   constructor(
     private readonly model: string,
@@ -39,31 +40,23 @@ export class OllamaEmbedder {
     return vectors;
   }
 
-  // Keep the vectors local to one retrieval pass, including its model and prefix.
-  async prepareQueries(
-    questions: readonly string[],
-  ): Promise<Pick<OllamaEmbedder, "embedQuery">> {
+  async prepareQueries(questions: readonly string[]): Promise<void> {
     const texts = [...new Set(questions)];
     const vectors = await this.embed(
       texts.map((text) => this.queryPrefix + text),
     );
-    const byQuestion = new Map(
-      texts.map((text, index) => [text, vectors[index]]),
-    );
-    return {
-      async embedQuery(text) {
-        const vector = byQuestion.get(text);
-        if (!vector)
-          throw new Error("Question was not prepared for retrieval.");
-        return vector;
-      },
-    };
+
+    this.preparedQueries.clear();
+    texts.forEach((text, index) => {
+      this.preparedQueries.set(text, vectors[index]);
+    });
   }
 
   async embedQuery(text: string): Promise<number[]> {
-    const vectors = await this.embed([`${this.queryPrefix}${text}`]);
-    const vector = vectors[0];
+    const prepared = this.preparedQueries.get(text);
+    if (prepared) return prepared;
 
+    const [vector] = await this.embed([this.queryPrefix + text]);
     if (!vector)
       throw new Error(`${this.model} returned no embeddings for the query`);
 

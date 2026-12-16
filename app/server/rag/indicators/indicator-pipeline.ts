@@ -248,24 +248,26 @@ export function createIndicatorPipeline(
     ragConfiguration.storage,
     ragConfiguration.collection,
   );
-  const embedder = new OllamaEmbedder(
-    ragConfiguration.embeddingModel,
-    ragConfiguration.embeddingBatchSize,
-    ragConfiguration.queryPrefix,
-    client,
-  );
-  // Finish query embedding before ZeRank starts to avoid alternating GPU models.
-  const retriever = async (questions: readonly string[]) =>
-    new Retriever(
+  const retriever = async (questions: readonly string[]) => {
+    // Each retrieval pass owns its prepared vectors, even when runs overlap.
+    const embedder = new OllamaEmbedder(
+      ragConfiguration.embeddingModel,
+      ragConfiguration.embeddingBatchSize,
+      ragConfiguration.queryPrefix,
+      client,
+    );
+    if (ragConfiguration.retrieval.strategy !== "sparse") {
+      await embedder.prepareQueries(questions);
+    }
+    return new Retriever(
       store,
-      ragConfiguration.retrieval.strategy === "sparse"
-        ? embedder
-        : await embedder.prepareQueries(questions),
+      embedder,
       { ...ragConfiguration.retrieval, topK: configuration.chunksPerIndicator },
       { ...ragConfiguration.reranking, enabled: true },
       client,
       await indicatorScorer(client, ragConfiguration),
     );
+  };
   const analyzer = new OllamaIndicatorAnalyzer(
     ragConfiguration.generation.model,
     {
