@@ -113,11 +113,7 @@ export function validateChunkConfiguration(config: ChunkConfiguration): void {
 export function assertPageExtension(
   extension: string,
 ): asserts extension is AcceptedExtension {
-  // Temporary includes
-  if (
-    !isAcceptedExtension(extension) ||
-    !["pdf", "txt", "md"].includes(extension)
-  ) {
+  if (!isAcceptedExtension(extension)) {
     throw new Error(
       `Document type ".${extension}" is not implemented for chunking`,
     );
