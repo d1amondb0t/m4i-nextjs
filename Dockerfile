@@ -1,4 +1,4 @@
-# Next.js feedback app. Qdrant runs as its own service and Ollama stays on the
+# Next.js indicator API. Qdrant runs as its own service and Ollama stays on the
 # host GPU, reached through host.docker.internal.
 FROM node:24-bookworm-slim AS dependencies
 WORKDIR /app
@@ -17,17 +17,13 @@ WORKDIR /app
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
     HOSTNAME=0.0.0.0 \
-    PORT=3000 \
-    DATA_DIR=/data
+    PORT=3000
 
 COPY --from=build --chown=node:node /app/.next/standalone ./
 COPY --from=build --chown=node:node /app/.next/static ./.next/static
 COPY --from=build --chown=node:node /app/prompts ./prompts
-COPY --from=build --chown=node:node /app/ontology.json ./ontology.json
 COPY --from=build --chown=node:node /app/ontology-v2.json ./ontology-v2.json
 
-RUN mkdir -p /data && chown node:node /data
 USER node
-VOLUME ["/data"]
 EXPOSE 3000
 CMD ["node", "server.js"]

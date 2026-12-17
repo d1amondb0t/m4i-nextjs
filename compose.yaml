@@ -11,17 +11,13 @@ services:
     volumes:
       - qdrant_data:/qdrant/storage
 
-  # Feedback app. Start it alone with `docker compose up -d --build app`;
-  # Qdrant is left as it is when its definition above is unchanged.
   app:
     build: .
     depends_on:
       - qdrant
     ports:
-      # Local only. Tailscale Funnel publishes it: tailscale funnel --bg 3080
       - "127.0.0.1:3080:3000"
     environment:
-      DATA_DIR: /data
       QDRANT_HOST: qdrant
       QDRANT_PORT: "6333"
       OLLAMA_HOST: http://host.docker.internal:11434
@@ -30,10 +26,7 @@ services:
       RERANKING_MODEL: ${RERANKING_MODEL:-zerank-2-score}
     extra_hosts:
       - "host.docker.internal:host-gateway"
-    volumes:
-      - m4i_data:/data
     restart: unless-stopped
 
 volumes:
   qdrant_data:
-  m4i_data:
