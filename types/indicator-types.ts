@@ -147,6 +147,7 @@ export type CategoryIndicatorResult = {
   triggeringMatches: HierarchyMatch[];
   bestRerankerScore: number;
   ungroundedDocumentIndicators: number;
+  discoveryContext: SearchResult[];
   horizons: HorizonResult[];
 };
 
@@ -157,5 +158,6 @@ export type IndicatorRetrieval = {
 
 export type IndicatorPipelineResult = {
   categories: CategoryIndicatorResult[];
+  indicatorRetrievals: ReadonlyMap<string, SearchResult[]>;
   skippedCategories: { categoryId: string; bestRerankerScore: number }[];
 };

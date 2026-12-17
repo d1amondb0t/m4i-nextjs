@@ -130,6 +130,7 @@ describe("POST /api/indicators", () => {
       loadIndicatorOntology().dimensions.flatMap((d) => d.categories).length,
     );
     expect(result.dimensions).toEqual([]);
+    expect(result.chunks).toEqual({});
     expect(OllamaEmbedder.prototype.embed).toHaveBeenCalledWith([
       quote,
       "More information.",
@@ -178,6 +179,10 @@ describe("POST /api/indicators", () => {
       usedPredefined: false,
       indicators: [{ source: "document", value: "3", evidence: [citation] }],
     });
+    expect(medium.retrievedEvidence).toEqual([
+      expect.objectContaining({ chunkId: citation.chunkId, position: 1 }),
+    ]);
+    expect(result.discoveryContext).toEqual(medium.retrievedEvidence);
     expect(OllamaIndicatorAnalyzer.prototype.answer).toHaveBeenCalledTimes(1);
     expect(body.skippedCategories).toEqual([]);
     expect(qdrant.deleteCollection).toHaveBeenCalledWith(
@@ -185,16 +190,87 @@ describe("POST /api/indicators", () => {
     );
   });
 
+  it("keeps uncited passages for unknown answers and scores each question separately", async () => {
+    const notes = "The committee held a meeting in March.";
+    vi.mocked(Retriever.prototype.rankCandidates).mockImplementation(
+      async (question) => {
+        const points = qdrant.upsert.mock.calls[0][1].points;
+        const hierarchy = question === category.questions[0];
+        const scores = hierarchy ? [0.95] : [0.82, 0.75];
+        return scores.map((score, index) => ({
+          chunk: points[index].payload,
+          score,
+          rerankerScore: score,
+          denseScore: null,
+          sparseScore: null,
+          rrfScore: null,
+        }));
+      },
+    );
+
+    const response = await submit([report, new File([notes], "notes.txt")]);
+    expect(response.status).toBe(200);
+    const { dimensions, chunks } = await response.json();
+    const categoryResult = dimensions[0].categories[0];
+    const [short, medium] = categoryResult.outcomes;
+    const [first, second] = short.retrievedEvidence;
+    expect(Object.keys(chunks)).toHaveLength(2);
+    expect(chunks[first.chunkId]).toMatchObject({
+      documentId: expect.any(String),
+      source: "report.txt",
+      page: 1,
+      text: quote,
+    });
+    expect(chunks[second.chunkId]).toMatchObject({
+      source: "notes.txt",
+      text: notes,
+    });
+    expect(categoryResult.retrievals[0].results).toMatchObject([
+      { chunkId: first.chunkId, scores: { rerankerScore: 0.95 } },
+    ]);
+    expect(short.indicators[0]).toMatchObject({
+      basis: "unknown",
+      evidence: [],
+      retrievedEvidence: [
+        {
+          chunkId: first.chunkId,
+          position: 1,
+          scores: { rerankerScore: 0.82 },
+        },
+        {
+          chunkId: second.chunkId,
+          position: 2,
+          scores: { rerankerScore: 0.75 },
+        },
+      ],
+    });
+    expect(short.retrievedEvidence).toEqual(
+      short.indicators[0].retrievedEvidence,
+    );
+    expect(medium.retrievedEvidence).toHaveLength(1);
+    expect(medium.indicators[0].evidence[0].chunkId).toBe(first.chunkId);
+    expect(categoryResult.discoveryContext).toHaveLength(2);
+  });
+
   it("checks the gate after matching and skips indicator work below it", async () => {
     score = 0.699;
     const response = await submit([report]);
-    expect(await response.json()).toMatchObject({
+    const body = await response.json();
+    expect(body).toMatchObject({
       ok: true,
       dimensions: [],
       skippedCategories: [
-        { categoryId: category.id, bestRerankerScore: score },
+        {
+          categoryId: category.id,
+          bestRerankerScore: score,
+          retrievals: [
+            { question: category.questions[0], results: [{ score }] },
+          ],
+        },
       ],
     });
+    const [passage] = body.skippedCategories[0].retrievals[0].results;
+    expect(body.chunks[passage.chunkId].text).toBe(quote);
     expect(OllamaHierarchyAnalyzer.prototype.match).toHaveBeenCalledOnce();
     expect(Retriever.prototype.rankCandidates).toHaveBeenCalledOnce();
     expect(OllamaIndicatorAnalyzer.prototype.discover).not.toHaveBeenCalled();

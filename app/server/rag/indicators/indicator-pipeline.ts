@@ -173,6 +173,7 @@ export class IndicatorPipeline {
       triggeringMatches: gated.matches,
       bestRerankerScore: gated.bestRerankerScore,
       ungroundedDocumentIndicators: discovered.ungrounded,
+      discoveryContext,
       horizons,
     };
   }
@@ -224,6 +225,7 @@ export class IndicatorPipeline {
         onProgress,
       ),
       skippedCategories: skipped,
+      indicatorRetrievals: indicatorResults,
     };
   }
 }

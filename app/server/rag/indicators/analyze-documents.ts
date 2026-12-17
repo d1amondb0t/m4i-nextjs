@@ -25,7 +25,7 @@ export async function analyzeDocuments(
       ontology,
       hierarchy,
     );
-    return indicatorResponse(ontology, hierarchy.chunks, result);
+    return indicatorResponse(ontology, hierarchy, result);
   } finally {
     try {
       await client.deleteCollection(collection);
