@@ -70,8 +70,6 @@ describe("ragPipelineConfigurationFromEnvironment", () => {
     vi.stubEnv("OLLAMA_EMBED_BATCH_SIZE", "8");
     vi.stubEnv("OLLAMA_EMBED_MODEL", "embedding-model");
     vi.stubEnv("OLLAMA_GENERATION_MODEL", "generation-model");
-    vi.stubEnv("RAG_PROMPT_PATH", "prompts/custom.txt");
-    vi.stubEnv("RAG_MAX_CONTEXT_WORDS", "900");
     vi.stubEnv("OLLAMA_HOST", "http://ollama:11434");
     vi.stubEnv("OLLAMA_QUERY_PREFIX", "query: ");
     vi.stubEnv("RERANKING_RUNTIME", "ollama");
@@ -85,8 +83,6 @@ describe("ragPipelineConfigurationFromEnvironment", () => {
       embeddingModel: "embedding-model",
       generation: {
         model: "generation-model",
-        prompt: "prompts/custom.txt",
-        maxContextWords: 900,
       },
       ollamaHost: "http://ollama:11434",
       queryPrefix: "query: ",
@@ -103,21 +99,9 @@ describe("ragPipelineConfigurationFromEnvironment", () => {
     });
   });
 
-  it("turns document-question reranking off with RAG_RERANKING=false", () => {
-    vi.stubEnv("RERANKING_RUNTIME", "ollama");
-    vi.stubEnv("RERANKING_MODEL", "reranking-model");
-    vi.stubEnv("RAG_RERANKING", " false ");
-
-    expect(ragPipelineConfigurationFromEnvironment().reranking).toMatchObject({
-      enabled: false,
-      runtime: "ollama",
-    });
-  });
-
   it("defaults to the transformers reranker, turned on", () => {
     vi.stubEnv("RERANKING_RUNTIME", "");
     vi.stubEnv("RERANKING_MODEL", "");
-    vi.stubEnv("RAG_RERANKING", "");
 
     expect(ragPipelineConfigurationFromEnvironment().reranking).toMatchObject({
       enabled: true,

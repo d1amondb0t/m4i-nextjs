@@ -1,7 +1,6 @@
 export const PIPELINE_STAGES = [
   "indexing",
   "retrieving",
-  "answering",
   "matching",
   "indicator_retrieval",
   "indicator_analysis",

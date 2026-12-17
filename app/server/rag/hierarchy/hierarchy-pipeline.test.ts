@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { DocumentChunk } from "@/types/chunk-type";
 import { DEFAULT_HIERARCHY_CONFIGURATION } from "@/types/hierarchy-types";
 import type { SearchResult } from "../storage/storage-types";
-import { DEFAULT_RAG_PIPELINE_CONFIGURATION } from "../pipeline/rag-pipeline";
+import { DEFAULT_RAG_PIPELINE_CONFIGURATION } from "../pipeline/rag-pipeline-helper";
 import {
   HierarchyPipeline,
   type HierarchyPipelineDependencies,
