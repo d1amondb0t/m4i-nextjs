@@ -146,15 +146,3 @@ export const ZERANK_RETRIEVAL_CUTOFF = {
   retrievalScoreFloor: 0.15,
   relativeRetrievalScore: 0.6,
 } as const satisfies Partial<HierarchyConfiguration>;
-
-export type HierarchyPipelineResponse =
-  | {
-      ok: true;
-      indexedChunks: number;
-      framework: HierarchyPipelineResult["framework"];
-      diagnostics: HierarchyCategoryDiagnostics[];
-    }
-  | {
-      ok: false;
-      message: string;
-    };
