@@ -22,7 +22,6 @@ ENV NODE_ENV=production \
 
 COPY --from=build --chown=node:node /app/.next/standalone ./
 COPY --from=build --chown=node:node /app/.next/static ./.next/static
-COPY --from=build --chown=node:node /app/public ./public
 COPY --from=build --chown=node:node /app/prompts ./prompts
 COPY --from=build --chown=node:node /app/ontology.json ./ontology.json
 COPY --from=build --chown=node:node /app/ontology-v2.json ./ontology-v2.json
